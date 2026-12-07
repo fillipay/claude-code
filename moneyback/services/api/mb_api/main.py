@@ -26,21 +26,14 @@ def create_app() -> FastAPI:
         title="MoneyBack API", version="1.0.0", docs_url="/docs" if settings.env != "production" else None
     )
     errors.install(app)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_credentials=False,
-        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "cf-turnstile-response"],
-    )
-
     app.middleware("http")(idempotency)
 
     @app.middleware("http")
     async def observe(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         rid = uuid.uuid4().hex[:16]
         start = time.perf_counter()
-        if request.url.path.startswith("/v1") and settings.env != "test":
+        # CORS preflights carry no credentials and do no work: never count them against a bucket.
+        if request.url.path.startswith("/v1") and settings.env != "test" and request.method != "OPTIONS":
             auth = request.headers.get("authorization")
             bucket = (
                 keyed_hash(settings.hmac_key, auth)[:24]
@@ -75,6 +68,16 @@ def create_app() -> FastAPI:
             request_id=rid,
         )
         return response
+
+    # Added last = outermost, so 429s and idempotency errors also carry CORS headers
+    # (otherwise the browser hides the Problem body from the web app).
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "cf-turnstile-response"],
+    )
 
     for r in (public, me, scans, matches, settlements, claims, payments, admin, webhooks):
         app.include_router(r.router)
