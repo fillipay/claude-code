@@ -28,12 +28,16 @@ def main() -> int:
         res = extract(s, notice.read_text(), today=date.today())
         doc = res.doc or {}
         types = sorted({c["type"] for c in doc.get("criteria_doc", {}).get("criteria", [])})
-        rows.append({
-            "notice": notice.name, "schema_valid": res.ok,
-            "deadline_match": doc.get("claim_deadline") == exp["claim_deadline"],
-            "policy_match": doc.get("third_party_policy") == exp["third_party_policy"],
-            "criteria_types_overlap": len(set(types) & set(exp["criteria_types"])) / max(len(exp["criteria_types"]), 1),
-        })
+        rows.append(
+            {
+                "notice": notice.name,
+                "schema_valid": res.ok,
+                "deadline_match": doc.get("claim_deadline") == exp["claim_deadline"],
+                "policy_match": doc.get("third_party_policy") == exp["third_party_policy"],
+                "criteria_types_overlap": len(set(types) & set(exp["criteria_types"]))
+                / max(len(exp["criteria_types"]), 1),
+            }
+        )
     n = len(rows)
     summary = {
         "n": n,
@@ -45,7 +49,11 @@ def main() -> int:
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps({"summary": summary, "rows": rows}, indent=2))
     print(json.dumps(summary, indent=2))
-    ok = summary["schema_validity"] == 1.0 and summary["deadline_exact"] >= 0.97 and summary["criteria_overlap"] >= 0.90
+    ok = (
+        summary["schema_validity"] == 1.0
+        and summary["deadline_exact"] >= 0.97
+        and summary["criteria_overlap"] >= 0.90
+    )
     return 0 if ok else 1
 
 

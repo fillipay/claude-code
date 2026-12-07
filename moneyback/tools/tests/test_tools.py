@@ -42,3 +42,10 @@ def test_golden_eval_gate():
         [sys.executable, "eval/matching/run_eval.py"], cwd=root, capture_output=True, text=True
     )
     assert r.returncode == 0, r.stderr
+
+
+def test_pii_guard_ignores_large_integers_but_flags_phones():
+    from tools.pii_guard import PHONE
+
+    assert PHONE.search("maximum: 1000000000") is None
+    assert PHONE.search("call 415 867 " + "5309") is not None  # pii-guard: allow

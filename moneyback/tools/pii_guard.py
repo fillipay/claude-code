@@ -15,7 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SSN = re.compile(r"\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b")
 EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
-PHONE = re.compile(r"(?<!\d)(?:\+?1[\s.-]?)?\(?(\d{3})\)?[\s.-]?(\d{3})[\s.-]?(\d{4})(?!\d)")
+# NANP: area code and exchange both start 2-9, so integers like 1000000000 are not phones.
+PHONE = re.compile(r"(?<!\d)(?:\+?1[\s.-]?)?\(?([2-9]\d{2})\)?[\s.-]?([2-9]\d{2})[\s.-]?(\d{4})(?!\d)")
 EMAIL_ALLOW_DOMAINS = {"example.com", "example.org", "example.net", "anthropic.com", "moneyback.example"}
 EMAIL_ALLOW_EXACT = {"up.dbrequests@cpa.texas.gov"}  # documented public request address (BLUEPRINT §7.1)
 SKIP_DIRS = {".git", "node_modules", ".venv", ".next", ".data", "dist", "playwright-report", "test-results"}
