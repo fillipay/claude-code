@@ -11,6 +11,7 @@ from mb_core.db.models import Claim, Match, MetricPublic, Settlement, StateRule,
 from mb_core.storage import get_storage
 from mb_workers.tasks import transition_claim
 from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 
 from mb_api.deps.auth import DB, CurrentUser
 from mb_api.errors import Problem, not_found
@@ -54,12 +55,15 @@ def _out(db: DB, user: User, c: Claim) -> ClaimOut:
             if m
             else None
         )
+        # Same redaction policy as the match itself (§14.3): a lapsed plan, a gone record or a
+        # non-verified name must not leak record details through the claim view.
+        unlocked = m is not None and access_for(db, user, m, for_claim=True).unlocked
         title = f"Unclaimed property in {c.state}"
-        url = (rec.record_url if rec and rec.record_url else None) or (
+        url = (rec.record_url if unlocked and rec and rec.record_url else None) or (
             rule.claim_portal_url if rule else None
         )
         disclosure = free_claim_disclosure(c.state or "")
-        if rec:
+        if rec and unlocked:
             copy_fields = [
                 {"label": "Property ID", "value": rec.source_property_id},
                 {"label": "Name on record", "value": rec.owner_raw},
@@ -132,6 +136,9 @@ def create_claim(body: ClaimCreate, user: CurrentUser, db: DB) -> ClaimOut:
             return _out(db, user, existing)
         if not access_for(db, user, m).unlocked:
             raise Problem(403, "Unlock this match before starting a guided claim")
+        # Starting a claim while entitled keeps that one record unlocked, so a lapsed plan does not
+        # take details away from someone mid-claim. Other matches follow the plan as usual.
+        m.unlocked_at = m.unlocked_at or datetime.now(UTC)
         rule = db.get(StateRule, m.record_state)
         c = Claim(
             user_id=user.id,
@@ -162,8 +169,21 @@ def create_claim(body: ClaimCreate, user: CurrentUser, db: DB) -> ClaimOut:
             status="started",
             checklist={"proof": False} if s.proof_required == "required" else {},
         )
-    db.add(c)
-    db.flush()
+    try:
+        with db.begin_nested():
+            db.add(c)
+            db.flush()
+    except IntegrityError:
+        # Concurrent duplicate (claims_one_open_per_* unique indexes): return the winner.
+        winner = db.scalars(
+            select(Claim).where(
+                Claim.user_id == user.id,
+                Claim.match_id == c.match_id if c.match_id else Claim.settlement_id == c.settlement_id,
+            )
+        ).first()
+        if winner is None:
+            raise
+        return _out(db, user, winner)
     from mb_core.claims import next_reminder
 
     c.next_reminder_at = next_reminder("started", datetime.now(UTC), 0, kind=c.kind)  # type: ignore[arg-type]

@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 from mb_core.config import get_settings
 from mb_core.crypto import keyed_hash, new_token, sha256_hex
+from mb_core.db.access import access_for
 from mb_core.db.models import (
     Claim,
     Consent,
@@ -37,6 +38,20 @@ def _row(obj: Any, exclude: tuple[str, ...] = ()) -> dict[str, Any]:
     return {c.key: getattr(obj, c.key) for c in obj.__mapper__.column_attrs if c.key not in exclude}
 
 
+_LOCKED_MATCH_FIELDS = ("record_id", "source_property_id", "evidence")
+
+
+def _export_match(s: Any, user: User, m: Match) -> dict[str, Any]:
+    """Same redaction as the API (§14.3): an export must not reveal what the match view hides."""
+    row = _row(m)
+    if access_for(s, user, m, for_claim=True).unlocked:
+        return row
+    row = {k: v for k, v in row.items() if k not in _LOCKED_MATCH_FIELDS}
+    row["evidence"] = {k: v for k, v in (m.evidence or {}).items() if k in ("explain", "name_variant")}
+    row["details_hidden"] = True
+    return row
+
+
 def export_payload(s: Any, user: User) -> dict[str, Any]:
     p = s.scalars(select(Profile).where(Profile.user_id == user.id)).first()
     data: dict[str, Any] = {
@@ -56,7 +71,9 @@ def export_payload(s: Any, user: User) -> dict[str, Any]:
             "addresses": [_row(x) for x in p.addresses],
             "entities": [_row(x) for x in p.entities],
         }
-        data["matches"] = [_row(m) for m in s.scalars(select(Match).where(Match.profile_id == p.id))]
+        data["matches"] = [
+            _export_match(s, user, m) for m in s.scalars(select(Match).where(Match.profile_id == p.id))
+        ]
     data["claims"] = [
         _row(c) | {"events": [_row(e) for e in c.events]}
         for c in s.scalars(select(Claim).where(Claim.user_id == user.id))

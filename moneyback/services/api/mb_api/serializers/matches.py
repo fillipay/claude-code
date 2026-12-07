@@ -6,7 +6,8 @@ import uuid
 
 from mb_core import access
 from mb_core.copy_rules import free_claim_disclosure
-from mb_core.db.models import Claim, Match, ProfileName, User
+from mb_core.db.access import access_for
+from mb_core.db.models import Claim, Match, User
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -18,33 +19,6 @@ _STATUS_NOTE = {
     "claimed": "You reported this claim as paid.",
     "dismissed": "You marked this as not yours.",
 }
-
-
-def viewer_for(u: User) -> access.Viewer:
-    return access.Viewer(u.idv_status, u.idv_verified_name, u.plan, u.free_full_claim_used)
-
-
-def access_for(db: Session, u: User, m: Match) -> access.AccessDecision:
-    ev = m.evidence or {}
-    kind = str(ev.get("name_variant", "legal"))
-    first, last = str(ev.get("variant_first", "")), str(ev.get("variant_last", ""))
-    former_verified = False
-    if kind == "former":
-        former_verified = (
-            db.scalars(
-                select(ProfileName.id).where(
-                    ProfileName.profile_id == m.profile_id,
-                    ProfileName.kind == "former",
-                    ProfileName.former_verified.is_(True),
-                    ProfileName.last_norm == last,
-                )
-            ).first()
-            is not None
-        )
-    return access.decide(
-        viewer_for(u),
-        access.MatchAccessInput(kind, first, last, former_verified, m.unlocked_at is not None, m.status),
-    )
 
 
 def serialize(db: Session, u: User, m: Match) -> MatchOut:

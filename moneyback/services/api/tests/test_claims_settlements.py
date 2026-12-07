@@ -119,3 +119,68 @@ def test_state_rules_and_other_places(make_user):
     places = api.get("/v1/other-places").json()
     assert places and all(p["url"].startswith("https://") for p in places)
     assert not any(p["code"] == "CA_SCO" for p in places)
+
+
+def _set_user(api, **cols):
+    import uuid
+
+    from mb_core.db.models import User
+    from mb_core.db.session import session_scope
+
+    with session_scope() as s:
+        u = s.get(User, uuid.UUID(api.user_id))
+        for k, v in cols.items():
+            setattr(u, k, v)
+
+
+def test_claim_details_follow_the_access_policy(unlocked):
+    """Review finding: claim copy_fields used to ignore the match's access decision."""
+    api, mid = unlocked
+    c = api.post("/v1/claims", {"kind": "property", "match_id": mid}, idem=True).json()
+    assert any(f["label"] == "Property ID" for f in c["copy_fields"])
+
+    # A lapsed plan keeps the record the user already started claiming (unlocked_at is set)...
+    _set_user(api, plan="free", free_full_claim_used=True)
+    assert api.get(f"/v1/claims/{c['id']}").json()["copy_fields"]
+    others = [m for m in api.get("/v1/matches?tier=likely").json()["items"] if m["id"] != mid]
+    assert others and all(m["locked"] for m in others)
+
+    # ...but losing identity verification hides details everywhere, including the claim and list.
+    _set_user(api, idv_status="failed")
+    assert api.get(f"/v1/claims/{c['id']}").json()["copy_fields"] == []
+    assert all(x["copy_fields"] == [] for x in api.get("/v1/claims").json()["items"])
+
+
+def test_paid_claim_keeps_its_details(unlocked):
+    api, mid = unlocked
+    c = api.post("/v1/claims", {"kind": "property", "match_id": mid}, idem=True).json()
+    api.post(f"/v1/claims/{c['id']}/transition", {"to_status": "submitted_by_user"})
+    c = api.post(f"/v1/claims/{c['id']}/transition", {"to_status": "paid", "amount_paid_cents": 100}).json()
+    assert c["status"] == "paid" and c["copy_fields"]
+
+
+def test_export_redacts_locked_matches(make_user, records):
+    """Review finding: the data export bypassed redaction for locked matches."""
+    import uuid
+
+    from mb_core.db.models import User
+    from mb_core.db.session import session_scope
+    from mb_workers.account import export_payload
+
+    api = make_user()
+    setup_profile(api)
+    scan(api)
+    with session_scope() as s:
+        data = export_payload(s, s.get(User, uuid.UUID(api.user_id)))
+    assert data["matches"]
+    for m in data["matches"]:
+        assert m["details_hidden"] is True
+        assert "source_property_id" not in m and "record_id" not in m
+        assert set(m["evidence"]) <= {"explain", "name_variant"}
+
+    verify(api)
+    subscribe(api)
+    with session_scope() as s:
+        data = export_payload(s, s.get(User, uuid.UUID(api.user_id)))
+    likely = [m for m in data["matches"] if m["tier"] == "likely"]
+    assert likely and all(m.get("source_property_id") for m in likely)
