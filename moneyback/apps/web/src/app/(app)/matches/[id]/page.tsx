@@ -43,7 +43,11 @@ export default function MatchDetail() {
           headers: { "Idempotency-Key": idempotencyKey() },
         }),
       ),
-    onSuccess: (c) => router.push(`/claims/${c.id}`),
+    onSuccess: (c) => {
+      void qc.invalidateQueries({ queryKey: key });
+      void qc.invalidateQueries({ queryKey: ["claims"] });
+      router.push(`/claims/${c.id}`);
+    },
   });
 
   if (q.isLoading) return <Loading />;

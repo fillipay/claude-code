@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { clearToken, getToken } from "@/lib/auth";
@@ -17,11 +18,14 @@ const NAV = [
 export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const path = usePathname();
+  const qc = useQueryClient();
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (!getToken()) router.replace(`/login?next=${encodeURIComponent(path)}`);
-    else setReady(true);
+    if (!getToken()) {
+      // Keep the query string (e.g. /verify?fake_session=…) through sign-in.
+      router.replace(`/login?next=${encodeURIComponent(path + window.location.search)}`);
+    } else setReady(true);
   }, [router, path]);
 
   if (!ready) return <p className="p-6 text-ink-500">Loading…</p>;
@@ -47,6 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="ml-auto text-sm text-ink-700 underline"
             onClick={() => {
               clearToken();
+              qc.clear(); // the next person on this device must not see cached data
               router.push("/");
             }}
           >

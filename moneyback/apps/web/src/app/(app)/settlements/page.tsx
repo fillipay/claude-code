@@ -34,7 +34,7 @@ export default function SettlementsFeed() {
                 {s.my_result && <span className="badge bg-ink-100 text-ink-700">{RESULT_LABEL[s.my_result] ?? s.my_result}</span>}
               </div>
               <p className="text-sm text-ink-700">
-                {s.claim_deadline ? `Deadline ${formatDate(s.claim_deadline)}${d !== null && d <= 14 ? ` · ${d} days left` : ""}` : "No deadline listed"}
+                {s.claim_deadline ? `Deadline ${formatDate(s.claim_deadline, s.deadline_tz ?? undefined)}${d !== null && d <= 14 ? ` · ${d} days left` : ""}` : "No deadline listed"}
                 {s.payout_estimate_text ? ` · ${s.payout_estimate_text}` : ""}
               </p>
               {(s.rank_reasons as string[]).length > 0 && <p className="text-xs text-ink-500">{(s.rank_reasons as string[]).join(" · ")}</p>}

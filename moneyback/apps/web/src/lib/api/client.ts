@@ -16,11 +16,20 @@ const auth: Middleware = {
 export const api = createClient<paths>({ baseUrl: API_BASE });
 api.use(auth);
 
-export type Problem = { title: string; status: number; detail?: string; lock_reason?: string };
+export type FieldError = { loc?: (string | number)[]; msg?: string };
+export type Problem = { title: string; status: number; detail?: string; lock_reason?: string; errors?: FieldError[] };
 
 export class ApiError extends Error {
   constructor(public problem: Problem) {
     super(problem.detail ? `${problem.title}: ${problem.detail}` : problem.title);
+  }
+
+  /** Human-readable field messages from a 422 (e.g. "amount_paid_cents: must be >= 0"). */
+  get fieldMessages(): string[] {
+    return (this.problem.errors ?? []).map((e) => {
+      const field = (e.loc ?? []).filter((x) => x !== "body").join(".");
+      return field ? `${field}: ${e.msg ?? "invalid"}` : (e.msg ?? "invalid");
+    });
   }
 }
 
@@ -28,7 +37,13 @@ export class ApiError extends Error {
 export function unwrap<T>(res: { data?: T; error?: unknown; response: Response }): T {
   if (res.error !== undefined || !res.response.ok) {
     const e = (res.error ?? {}) as Partial<Problem>;
-    throw new ApiError({ title: e.title ?? "Request failed", status: res.response.status, detail: e.detail, lock_reason: e.lock_reason });
+    throw new ApiError({
+      title: e.title ?? "Request failed",
+      status: res.response.status,
+      detail: e.detail,
+      lock_reason: e.lock_reason,
+      errors: Array.isArray(e.errors) ? e.errors : undefined,
+    });
   }
   return res.data as T;
 }

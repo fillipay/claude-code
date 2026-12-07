@@ -3,8 +3,9 @@ export function formatCents(cents: number | null | undefined): string {
   return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
-/** Times are stored in UTC; display in the user's timezone. */
-export function formatDate(iso: string | null | undefined, timeZone = "America/New_York"): string {
+/** Times are stored in UTC; display in the user's timezone (the browser's, unless a specific zone
+ * is given — settlement deadlines are shown in the zone the court set). */
+export function formatDate(iso: string | null | undefined, timeZone?: string): string {
   if (!iso) return "";
   return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone });
 }
@@ -62,4 +63,13 @@ const LOCK_REASONS: Record<string, string> = {
 
 export function lockReasonText(r: string | null | undefined): string {
   return (r && LOCK_REASONS[r]) || "Details are hidden.";
+}
+
+/** "1,234.5" / "$120" / "120.00" → integer cents; null if not a plain non-negative amount.
+ * String arithmetic only: no float rounding (e.g. "1.005" is rejected, not rounded). */
+export function dollarsToCents(input: string): number | null {
+  const t = input.trim().replace(/^\$/, "").replace(/,/g, "");
+  const m = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(t);
+  if (!m) return null;
+  return Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
 }

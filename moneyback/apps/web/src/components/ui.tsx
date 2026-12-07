@@ -4,10 +4,18 @@ import { ApiError } from "@/lib/api/client";
 export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
   const msg = error instanceof ApiError ? error.message : "Something went wrong. Please try again.";
+  const fields = error instanceof ApiError ? error.fieldMessages : [];
   return (
-    <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-      {msg}
-    </p>
+    <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+      <p>{msg}</p>
+      {fields.length > 0 && (
+        <ul className="mt-1 list-disc pl-5">
+          {fields.map((f) => (
+            <li key={f}>{f}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

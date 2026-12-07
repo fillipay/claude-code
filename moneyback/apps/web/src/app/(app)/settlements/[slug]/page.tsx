@@ -35,7 +35,10 @@ export default function SettlementDetail() {
   const track = useMutation({
     mutationFn: async () =>
       unwrap(await api.POST("/v1/claims", { body: { kind: "settlement", settlement_slug: slug }, headers: { "Idempotency-Key": idempotencyKey() } })),
-    onSuccess: (c) => router.push(`/claims/${c.id}`),
+    onSuccess: (c) => {
+      void qc.invalidateQueries({ queryKey: ["claims"] });
+      router.push(`/claims/${c.id}`);
+    },
   });
 
   if (q.isLoading) return <Loading />;
@@ -96,8 +99,9 @@ export default function SettlementDetail() {
           Check my answers
         </button>
       </form>
+      <div role="status" aria-live="polite">
       {result && (
-        <section className="card space-y-3" role="status" aria-live="polite">
+        <section className="card space-y-3">
           <p data-testid="eligibility-result" data-result={result.result}>
             {RESULT_COPY[result.result] ?? result.result}
           </p>
@@ -122,6 +126,7 @@ export default function SettlementDetail() {
           )}
         </section>
       )}
+      </div>
     </div>
   );
 }

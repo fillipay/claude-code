@@ -25,7 +25,7 @@ def test_scan_finds_planted_records_and_rejects_lookalikes(maya):
     assert len([m for m in items if m["tier"] == "likely"]) == 2
     summary = maya.get("/v1/matches/summary").json()
     assert summary["likely"] == 2 and summary["at_least_cents"] > 0
-    assert summary["at_least_display"].startswith("At least $")
+    assert summary["at_least_display"] == f"At least ${summary['at_least_cents'] // 100:,} found"
 
 
 def test_redaction_contract_for_free_unverified(maya):

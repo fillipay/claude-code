@@ -6,10 +6,13 @@ import { setToken } from "@/lib/auth";
 import { devLogin } from "@/lib/dev";
 import { api, unwrap } from "@/lib/api/client";
 import { ErrorNote } from "@/components/ui";
+import { safeNext } from "@/lib/nav";
+import { useQueryClient } from "@tanstack/react-query";
 
 function LoginForm() {
   const router = useRouter();
-  const next = useSearchParams().get("next");
+  const next = safeNext(useSearchParams().get("next"));
+  const qc = useQueryClient();
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
@@ -20,9 +23,10 @@ function LoginForm() {
     try {
       const email = String(new FormData(e.currentTarget as HTMLFormElement).get("email") ?? "");
       const { token } = await devLogin(email.trim().toLowerCase());
+      qc.clear();
       setToken(token);
       const me = unwrap(await api.GET("/v1/me"));
-      router.push(next && next.startsWith("/") ? next : me.profile_complete ? "/dashboard" : "/onboarding");
+      router.push(next ?? (me.profile_complete ? "/dashboard" : "/onboarding"));
     } catch (err) {
       setError(err);
       setBusy(false);

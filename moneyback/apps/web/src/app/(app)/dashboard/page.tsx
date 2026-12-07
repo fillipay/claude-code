@@ -41,7 +41,7 @@ export default function Dashboard() {
       <ErrorNote error={summary.error ?? rescan.error} />
       <section className="grid gap-4 sm:grid-cols-3" aria-label="Summary">
         <div className="card">
-          <p className="text-sm text-ink-500">Possible matches</p>
+          <p className="text-sm text-ink-500">Matches to review</p>
           <p className="text-3xl font-bold" data-testid="match-total">
             {sm?.total ?? "–"}
           </p>

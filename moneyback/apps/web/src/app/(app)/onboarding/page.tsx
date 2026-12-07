@@ -3,10 +3,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { api, idempotencyKey, unwrap } from "@/lib/api/client";
-import { addressSchema, emptyToNull, nameSchema, type AddressForm, type NameForm } from "@/lib/schemas";
+import { addressSchema, emptyToNull, nameSchema, type AddressForm, type AddressInput, type NameForm } from "@/lib/schemas";
 import { ErrorNote, Loading, PageTitle } from "@/components/ui";
 
 const STEPS = ["Your name", "Other names", "Addresses", "Banks & employers", "Review"] as const;
@@ -38,9 +38,23 @@ export default function Onboarding() {
   const legal = profile.data?.names.find((n) => n.kind === "legal");
   const nameForm = useForm<NameForm>({ resolver: zodResolver(nameSchema), values: { first_name: legal?.first_name ?? "", middle_name: legal?.middle_name ?? "", last_name: legal?.last_name ?? "" } });
   const otherForm = useForm<NameForm & { kind: "former" | "nickname" }>({ defaultValues: { kind: "former", first_name: "", last_name: "", middle_name: "" } });
-  const addrForm = useForm<AddressForm>({ resolver: zodResolver(addressSchema), defaultValues: { line1: "", city: "", state: "", postal_code: "" } });
+  const addrForm = useForm<AddressInput, unknown, AddressForm>({
+    resolver: zodResolver(addressSchema) as never,
+    defaultValues: { line1: "", city: "", state: "", postal_code: "", from_year: "", to_year: "" },
+  });
   const entityForm = useForm<{ kind: "bank" | "employer" | "brokerage" | "insurer" | "utility" | "other"; name: string }>({ defaultValues: { kind: "bank", name: "" } });
   const [terms, setTerms] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const stepRef = useRef<HTMLDivElement>(null);
+  const firstRender = useRef(true);
+  useEffect(() => {
+    // Move focus to the new step's heading so keyboard and screen-reader users follow along.
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    stepRef.current?.querySelector<HTMLElement>("h2")?.focus();
+  }, [step]);
 
   async function run(fn: () => Promise<void>) {
     setError(null);
@@ -68,6 +82,7 @@ export default function Onboarding() {
       </ol>
       <ErrorNote error={error} />
 
+      <div ref={stepRef}>
       {step === 0 && (
         <form
           className="card space-y-4"
@@ -86,7 +101,7 @@ export default function Onboarding() {
             }),
           )}
         >
-          <h2 className="text-lg font-semibold">Your current legal name</h2>
+          <h2 tabIndex={-1} className="text-lg font-semibold focus:outline-none">Your current legal name</h2>
           <Field id="first_name" label="First name" error={nameForm.formState.errors.first_name?.message} {...nameForm.register("first_name")} />
           <Field id="middle_name" label="Middle name or initial (optional)" {...nameForm.register("middle_name")} />
           <Field id="last_name" label="Last name" error={nameForm.formState.errors.last_name?.message} {...nameForm.register("last_name")} />
@@ -104,7 +119,7 @@ export default function Onboarding() {
 
       {step === 1 && (
         <div className="card space-y-4">
-          <h2 className="text-lg font-semibold">Other names you have used</h2>
+          <h2 tabIndex={-1} className="text-lg font-semibold focus:outline-none">Other names you have used</h2>
           <p className="text-sm text-ink-700">Former names (for example before marriage) and nicknames help us find older records.</p>
           <ul className="list-disc pl-5 text-sm">
             {p?.names
@@ -135,9 +150,14 @@ export default function Onboarding() {
               </select>
             </div>
             <Field id="other_first" label="First name" {...otherForm.register("first_name")} />
-            <Field id="other_last" label="Last name" required {...otherForm.register("last_name", { required: true })} />
+            <Field
+              id="other_last"
+              label="Last name"
+              error={otherForm.formState.errors.last_name?.message}
+              {...otherForm.register("last_name", { validate: (v) => !!v.trim() || "Last name is required" })}
+            />
             <div className="flex items-end">
-              <button type="submit" className="btn-secondary">
+              <button type="submit" className="btn-secondary" disabled={otherForm.formState.isSubmitting}>
                 Add name
               </button>
             </div>
@@ -155,7 +175,7 @@ export default function Onboarding() {
 
       {step === 2 && (
         <div className="card space-y-4">
-          <h2 className="text-lg font-semibold">Where have you lived?</h2>
+          <h2 tabIndex={-1} className="text-lg font-semibold focus:outline-none">Where have you lived?</h2>
           <p className="text-sm text-ink-700">Add your current address and past addresses. Older addresses find older money.</p>
           <ul className="list-disc pl-5 text-sm" data-testid="address-list">
             {p?.addresses.map((a) => (
@@ -187,11 +207,11 @@ export default function Onboarding() {
             <Field id="state" label="State (2 letters)" maxLength={2} error={addrForm.formState.errors.state?.message} {...addrForm.register("state")} />
             <Field id="postal_code" label="ZIP code" inputMode="numeric" error={addrForm.formState.errors.postal_code?.message} {...addrForm.register("postal_code")} />
             <div className="grid grid-cols-2 gap-2">
-              <Field id="from_year" label="From year" inputMode="numeric" {...addrForm.register("from_year")} />
+              <Field id="from_year" label="From year" inputMode="numeric" error={addrForm.formState.errors.from_year?.message} {...addrForm.register("from_year")} />
               <Field id="to_year" label="To year" inputMode="numeric" error={addrForm.formState.errors.to_year?.message} {...addrForm.register("to_year")} />
             </div>
             <div>
-              <button type="submit" className="btn-secondary">
+              <button type="submit" className="btn-secondary" disabled={addrForm.formState.isSubmitting}>
                 Add address
               </button>
             </div>
@@ -209,7 +229,7 @@ export default function Onboarding() {
 
       {step === 3 && (
         <div className="card space-y-4">
-          <h2 className="text-lg font-semibold">Banks and employers (optional)</h2>
+          <h2 tabIndex={-1} className="text-lg font-semibold focus:outline-none">Banks and employers (optional)</h2>
           <p className="text-sm text-ink-700">Names of banks or employers you have had help us tell your records apart from someone with the same name.</p>
           <ul className="list-disc pl-5 text-sm">
             {p?.entities.map((e) => (
@@ -241,9 +261,14 @@ export default function Onboarding() {
                 <option value="other">Other</option>
               </select>
             </div>
-            <Field id="entity_name" label="Name" {...entityForm.register("name", { required: true })} />
+            <Field
+              id="entity_name"
+              label="Name"
+              error={entityForm.formState.errors.name?.message}
+              {...entityForm.register("name", { validate: (v) => !!v.trim() || "Name is required" })}
+            />
             <div className="flex items-end">
-              <button type="submit" className="btn-secondary">
+              <button type="submit" className="btn-secondary" disabled={entityForm.formState.isSubmitting}>
                 Add
               </button>
             </div>
@@ -261,7 +286,7 @@ export default function Onboarding() {
 
       {step === 4 && p && (
         <div className="card space-y-4">
-          <h2 className="text-lg font-semibold">Ready to search</h2>
+          <h2 tabIndex={-1} className="text-lg font-semibold focus:outline-none">Ready to search</h2>
           <p className="text-sm text-ink-700">
             We&apos;ll search {p.names.length} name{p.names.length === 1 ? "" : "s"} across {p.addresses.length} address
             {p.addresses.length === 1 ? "" : "es"}. Profile completeness: {p.completeness_score}%.
@@ -273,18 +298,21 @@ export default function Onboarding() {
             <button
               type="button"
               className="btn-primary"
+              disabled={starting}
               onClick={() =>
                 run(async () => {
+                  setStarting(true);
                   const scan = unwrap(await api.POST("/v1/scans", { headers: { "Idempotency-Key": idempotencyKey() } }));
                   router.push(`/scan/${scan.id}`);
-                })
+                }).finally(() => setStarting(false))
               }
             >
-              Start my search
+              {starting ? "Starting…" : "Start my search"}
             </button>
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

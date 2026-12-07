@@ -75,7 +75,8 @@ def summary(user: CurrentUser, db: DB) -> MatchSummary:
         likely=sum(1 for r in rows if r.tier == "likely"),
         possible=sum(1 for r in rows if r.tier == "possible"),
         at_least_cents=total,
-        at_least_display=f"At least ${total / 100:,.0f} found" if total else "No amounts listed yet",
+        # Round DOWN: "at least" must never overstate ($9.60 is "At least $9", not $10).
+        at_least_display=f"At least ${total // 100:,} found" if total else "No amounts listed yet",
         states=sorted({r.record_state for r in rows}),
     )
 

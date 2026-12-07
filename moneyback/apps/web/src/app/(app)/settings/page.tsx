@@ -18,8 +18,15 @@ export default function Settings() {
   const prefs = useQuery({ queryKey: ["prefs"], queryFn: async () => unwrap(await api.GET("/v1/me/notification-prefs")) });
   const save = useMutation({
     mutationFn: async (p: Prefs) => unwrap(await api.PUT("/v1/me/notification-prefs", { body: p })),
-    onSuccess: (p) => qc.setQueryData(["prefs"], p),
+    // Optimistic, and each toggle builds on the latest cached prefs, so quick successive toggles
+    // don't overwrite each other with stale values.
+    onMutate: (p) => qc.setQueryData(["prefs"], p),
+    onError: () => void qc.invalidateQueries({ queryKey: ["prefs"] }),
   });
+  const toggle = (k: keyof Prefs, v: boolean) => {
+    const cur = qc.getQueryData<Prefs>(["prefs"]);
+    if (cur) save.mutate({ ...cur, [k]: v });
+  };
   const exp = useMutation({
     mutationFn: async () => unwrap(await api.POST("/v1/me/export", { headers: { "Idempotency-Key": idempotencyKey() } })),
   });
@@ -28,6 +35,7 @@ export default function Settings() {
     mutationFn: async () => unwrap(await api.POST("/v1/me/delete")),
     onSuccess: () => {
       clearToken();
+      qc.clear();
       router.push("/?deleted=1");
     },
   });
@@ -72,7 +80,7 @@ export default function Settings() {
           </h2>
           {toggles.map(([k, label]) => (
             <label key={k} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={p[k]} onChange={(e) => save.mutate({ ...p, [k]: e.target.checked })} />
+              <input type="checkbox" checked={p[k]} onChange={(e) => toggle(k, e.target.checked)} />
               {label}
             </label>
           ))}

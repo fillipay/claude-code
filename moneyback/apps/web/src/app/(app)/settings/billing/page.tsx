@@ -14,7 +14,15 @@ function Billing() {
   const me = useMe();
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
-    if (status === "success") void qc.invalidateQueries({ queryKey: ["me"] });
+    if (status !== "success") return;
+    // The webhook may land a moment after the redirect: refetch a few times.
+    void qc.invalidateQueries({ queryKey: ["me"] });
+    const t = setInterval(() => void qc.invalidateQueries({ queryKey: ["me"] }), 2000);
+    const stop = setTimeout(() => clearInterval(t), 20_000);
+    return () => {
+      clearInterval(t);
+      clearTimeout(stop);
+    };
   }, [status, qc]);
 
   async function go(fn: () => Promise<{ url: string }>) {
@@ -33,7 +41,7 @@ function Billing() {
       <PageTitle>Plan and billing</PageTitle>
       {status === "success" && (
         <p role="status" className="card">
-          Thanks — your plan is updated.
+          {me.data?.plan === "free" ? "Payment received — your plan will update in a moment." : "Thanks — your plan is updated."}
         </p>
       )}
       <FreeClaimDisclosure />

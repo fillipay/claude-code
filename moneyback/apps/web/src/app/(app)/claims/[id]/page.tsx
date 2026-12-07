@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { api, unwrap, type Claim } from "@/lib/api/client";
-import { claimStatusLabel, formatCents, formatDate } from "@/lib/format";
+import { claimStatusLabel, dollarsToCents, formatCents, formatDate } from "@/lib/format";
 import { ErrorNote, Loading, PageTitle } from "@/components/ui";
 import { FreeClaimDisclosure } from "@/components/FreeClaimDisclosure";
 
@@ -72,6 +72,7 @@ export default function ClaimDetail() {
   const [ref, setRef] = useState("");
   const [paid, setPaid] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const paidCents = dollarsToCents(paid);
 
   if (q.isLoading) return <Loading />;
   if (!q.data) return <ErrorNote error={q.error} />;
@@ -187,15 +188,15 @@ export default function ClaimDetail() {
           <div className="flex flex-wrap gap-2">
             {c.status === "submitted_by_user" && (
               <>
-                <button type="button" className="btn-secondary" onClick={() => transition.mutate({ to_status: "info_requested" })}>
+                <button type="button" className="btn-secondary" disabled={transition.isPending} onClick={() => transition.mutate({ to_status: "info_requested" })}>
                   They asked for more info
                 </button>
-                <button type="button" className="btn-secondary" onClick={() => transition.mutate({ to_status: "approved" })}>
+                <button type="button" className="btn-secondary" disabled={transition.isPending} onClick={() => transition.mutate({ to_status: "approved" })}>
                   It was approved
                 </button>
               </>
             )}
-            <button type="button" className="btn-secondary" onClick={() => transition.mutate({ to_status: "denied" })}>
+            <button type="button" className="btn-secondary" disabled={transition.isPending} onClick={() => transition.mutate({ to_status: "denied" })}>
               It was denied
             </button>
           </div>
@@ -204,13 +205,24 @@ export default function ClaimDetail() {
               <label htmlFor="paid" className="label">
                 Amount received ($)
               </label>
-              <input id="paid" className="input" inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} />
+              <input
+                id="paid"
+                className="input"
+                inputMode="decimal"
+                value={paid}
+                aria-invalid={paid !== "" && paidCents === null}
+                aria-describedby="paid-hint"
+                onChange={(e) => setPaid(e.target.value)}
+              />
+              <p id="paid-hint" className={paid !== "" && paidCents === null ? "error" : "mt-1 text-xs text-ink-500"}>
+                {paid !== "" && paidCents === null ? "Enter an amount like 120 or 120.50" : "As shown on the payment you received"}
+              </p>
             </div>
             <button
               type="button"
               className="btn-primary"
-              disabled={!paid || Number.isNaN(Number(paid))}
-              onClick={() => transition.mutate({ to_status: "paid", amount_paid_cents: Math.round(Number(paid) * 100) })}
+              disabled={paidCents === null || transition.isPending}
+              onClick={() => paidCents !== null && transition.mutate({ to_status: "paid", amount_paid_cents: paidCents })}
             >
               I got paid
             </button>

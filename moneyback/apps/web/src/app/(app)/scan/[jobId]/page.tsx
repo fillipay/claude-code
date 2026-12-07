@@ -40,24 +40,27 @@ export default function ScanProgress() {
           Searching state unclaimed-property lists… this usually takes a few seconds.
         </p>
       )}
-      {timedOut && s?.status !== "done" && (
+      {timedOut && s?.status !== "done" && s?.status !== "failed" && (
         <p role="status" className="card">
           This is taking longer than usual. We&apos;ll email you when it finishes. <Link href="/dashboard">Go to your dashboard</Link>
         </p>
       )}
       {s?.status === "failed" && <p role="alert" className="card">The search hit a problem. Please try again from your dashboard.</p>}
-      {s?.status === "done" && (
-        <div className="card space-y-3" role="status" aria-live="polite">
-          <h2 className="text-lg font-semibold">Search complete</h2>
-          <p data-testid="scan-summary">
-            {summary.likely ?? 0} likely and {summary.possible ?? 0} possible matches
-            {summary.states?.length ? ` in ${summary.states.join(", ")}` : ""}.
-          </p>
-          <Link href="/matches" className="btn-primary">
-            See my matches
-          </Link>
-        </div>
-      )}
+      {/* Live region exists before its content arrives so screen readers announce the result. */}
+      <div role="status" aria-live="polite">
+        {s?.status === "done" && (
+          <div className="card space-y-3">
+            <h2 className="text-lg font-semibold">Search complete</h2>
+            <p data-testid="scan-summary">
+              {summary.likely ?? 0} likely and {summary.possible ?? 0} possible matches
+              {summary.states?.length ? ` in ${summary.states.join(", ")}` : ""}.
+            </p>
+            <Link href="/matches" className="btn-primary">
+              See my matches
+            </Link>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
