@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moneyback.example/schemas/settlement_extraction.schema.json",
+  "description": "Output of the LLM extraction step (draft only; nullable fields are filled by the reviewer). See ADR-0002.",
+  "type": "object",
+  "required": ["title", "defendant", "criteria_doc"],
+  "additionalProperties": false,
+  "properties": {
+    "title": { "type": "string", "maxLength": 200 },
+    "defendant": { "type": "string", "maxLength": 200 },
+    "court": { "type": ["string", "null"] },
+    "case_number": { "type": ["string", "null"] },
+    "administrator": { "type": ["string", "null"] },
+    "claim_url": { "type": ["string", "null"] },
+    "claim_deadline": { "type": ["string", "null"], "format": "date" },
+    "deadline_tz": { "type": ["string", "null"] },
+    "proof_required": { "enum": ["none", "optional", "required", null] },
+    "third_party_policy": { "enum": ["user_must_file", "tpf_allowed", "unknown"] },
+    "payout_estimate_text": { "type": ["string", "null"], "maxLength": 300 },
+    "criteria_doc": { "$ref": "settlement_criteria.schema.json" }
+  }
+}

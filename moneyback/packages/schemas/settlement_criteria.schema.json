@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moneyback.example/schemas/settlement_criteria.schema.json",
+  "type": "object",
+  "required": ["criteria", "logic"],
+  "additionalProperties": false,
+  "properties": {
+    "logic": { "enum": ["all", "any"] },
+    "criteria": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "question", "required"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9_]{1,40}$" },
+          "type": { "enum": ["owned_product", "used_service", "purchased_in_window", "resident_of", "age_at_least", "received_notice", "employed_by", "account_holder", "free_text_attest"] },
+          "question": { "type": "string", "minLength": 5, "maxLength": 200 },
+          "required": { "type": "boolean" },
+          "params": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "product": { "type": "string" },
+              "company": { "type": "string" },
+              "date_from": { "type": "string", "format": "date" },
+              "date_to": { "type": "string", "format": "date" },
+              "states": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z]{2}$" } },
+              "min_age": { "type": "integer", "minimum": 0, "maximum": 120 }
+            }
+          },
+          "proof_hint": { "type": "string", "maxLength": 200 }
+        }
+      }
+    }
+  }
+}
