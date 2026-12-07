@@ -29,7 +29,7 @@ def access_for(db: Session, u: User, m: Match, *, for_claim: bool = False) -> ac
     kind = str(ev.get("name_variant", "legal"))
     first, last = str(ev.get("variant_first", "")), str(ev.get("variant_last", ""))
     former_verified = kind == "former" and any(
-        _same_person_name(row_first or "", row_last, first, last)
+        _same_person_name(row_first or "", row_last or "", first, last)
         for row_first, row_last in db.execute(
             select(ProfileName.first_norm, ProfileName.last_norm).where(
                 ProfileName.profile_id == m.profile_id,

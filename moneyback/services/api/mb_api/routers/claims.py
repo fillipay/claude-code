@@ -7,6 +7,7 @@ from fastapi import APIRouter, Header, Query, Request
 from mb_core.config import get_settings
 from mb_core.copy_rules import free_claim_disclosure
 from mb_core.crypto import keyed_hash
+from mb_core.db.access import access_for
 from mb_core.db.models import Claim, Match, MetricPublic, Settlement, StateRule, User
 from mb_core.storage import get_storage
 from mb_workers.tasks import transition_claim
@@ -16,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from mb_api.deps.auth import DB, CurrentUser
 from mb_api.errors import Problem, not_found
 from mb_api.schemas import ChecklistIn, ClaimCreate, ClaimEventOut, ClaimOut, Page, TransitionIn, UrlOut
-from mb_api.serializers.matches import access_for, owned_match
+from mb_api.serializers.matches import owned_match
 from mb_api.services.audit import audit
 
 router = APIRouter(prefix="/v1", tags=["claims"])

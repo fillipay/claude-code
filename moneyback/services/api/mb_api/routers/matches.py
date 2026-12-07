@@ -7,13 +7,14 @@ from typing import Literal
 
 from fastapi import APIRouter, Query
 from mb_core import access
+from mb_core.db.access import access_for
 from mb_core.db.models import Match, Profile, User
 from sqlalchemy import select, text, update
 
 from mb_api.deps.auth import DB, CurrentUser
 from mb_api.errors import Problem, not_found
 from mb_api.schemas import MatchOut, MatchSummary, Page, VerdictIn
-from mb_api.serializers.matches import access_for, owned_match, serialize
+from mb_api.serializers.matches import owned_match, serialize
 from mb_api.services.audit import audit
 
 router = APIRouter(prefix="/v1", tags=["matches"])

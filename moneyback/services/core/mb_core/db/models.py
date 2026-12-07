@@ -457,6 +457,15 @@ class DeletionRequest(Base):
     external_cleanup: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
 
 
+class AccountTombstone(Base):
+    """Survives the purge: HMAC of the auth subject only (migration 0002)."""
+
+    __tablename__ = "account_tombstones"
+    sub_ref: Mapped[str] = mapped_column(Text, primary_key=True)
+    deleted_at: Mapped[datetime] = _ts()
+    free_full_claim_used: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class DataExport(Base):
     __tablename__ = "data_exports"
     id: Mapped[uuid.UUID] = _pk()

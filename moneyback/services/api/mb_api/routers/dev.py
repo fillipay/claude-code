@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 
+import jwt
 from fastapi import APIRouter
 from mb_core.config import get_settings
 from pydantic import BaseModel
@@ -23,7 +24,8 @@ def dev_login(body: DevLoginIn, db: DB) -> TokenOut:
     settings = get_settings()
     sub = "dev_" + hashlib.sha256(body.email.encode()).hexdigest()[:20]
     token = mint_dev_token(settings, sub, body.email, mfa=body.mfa)
-    user = provision_user(db, Principal(sub=sub, email=body.email, mfa=body.mfa, claims={}))
+    claims = jwt.decode(token, options={"verify_signature": False})  # just minted above
+    user = provision_user(db, Principal(sub=sub, email=body.email, mfa=body.mfa, claims=claims))
     if body.role != "user" and user.role == "user":
         user.role = body.role
     return TokenOut(token=token, user_id=user.id)

@@ -321,6 +321,16 @@ def request_delete(user: CurrentUser, db: DB) -> AcceptedOut:
     from mb_workers.notifications import service as notify
 
     user.deleted_requested_at = datetime.now(UTC)
+    from mb_core.db.models import AccountTombstone
+
+    from mb_api.deps.auth import sub_ref
+
+    tomb = db.get(AccountTombstone, sub_ref(user.clerk_user_id)) or AccountTombstone(
+        sub_ref=sub_ref(user.clerk_user_id)
+    )
+    tomb.deleted_at = user.deleted_requested_at
+    tomb.free_full_claim_used = tomb.free_full_claim_used or user.free_full_claim_used
+    db.add(tomb)
     db.add(DeletionRequest(user_ref=keyed_hash(get_settings().hmac_key, str(user.id))))
     audit(db, user.id, user.role, "privacy.delete_requested", "user", str(user.id))
     notify.enqueue(db, user.id, "account_deletion_confirm", "account_deletion", {})

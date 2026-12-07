@@ -10,7 +10,8 @@ from typing import Annotated, Any
 import jwt
 from fastapi import Depends, Header, Request
 from mb_core.config import Settings, get_settings
-from mb_core.db.models import NotificationPrefs, Profile, User
+from mb_core.crypto import keyed_hash
+from mb_core.db.models import AccountTombstone, NotificationPrefs, Profile, User
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -71,12 +72,36 @@ def principal(authorization: Annotated[str | None, Header()] = None) -> Principa
     return verify_token(get_settings(), authorization.split(" ", 1)[1].strip())
 
 
+def sub_ref(sub: str) -> str:
+    return keyed_hash(get_settings().hmac_key, f"sub:{sub}")
+
+
+def peek_principal(request: Request) -> Principal | None:
+    """Verified principal for middleware (rate limits, idempotency); None if absent or invalid."""
+    auth = request.headers.get("authorization") or ""
+    if not auth.lower().startswith("bearer "):
+        return None
+    try:
+        return verify_token(get_settings(), auth.split(" ", 1)[1].strip())
+    except Problem:
+        return None
+
+
 def provision_user(db: Session, p: Principal) -> User:
     user = db.scalars(select(User).where(User.clerk_user_id == p.sub)).first()
     if user is None:
         if not p.email:
             raise Problem(403, "Account not provisioned")
+        tomb = db.get(AccountTombstone, sub_ref(p.sub))
+        if tomb is not None:
+            iat = p.claims.get("iat")
+            # A session issued before the deletion must not silently re-create the account
+            # (iat has whole-second precision, so compare whole seconds).
+            if not isinstance(iat, int | float) or int(iat) < int(tomb.deleted_at.timestamp()):
+                raise Problem(401, "This session ended when the account was deleted")
         user = User(clerk_user_id=p.sub, email=p.email)
+        if tomb is not None:
+            user.free_full_claim_used = tomb.free_full_claim_used  # deleting does not reset BR3
         db.add(user)
         db.flush()
         db.add(Profile(user_id=user.id))
