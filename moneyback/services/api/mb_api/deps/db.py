@@ -7,6 +7,9 @@ from sqlalchemy.orm import Session
 
 
 def get_db() -> Iterator[Session]:
+    """Commit before the response is sent. Used with Depends(..., scope="function"): with the default
+    request scope FastAPI runs this teardown *after* responding, so a client could read stale data
+    right after a 200, and a failed commit would still have returned 200."""
     s = session_factory()()
     try:
         yield s

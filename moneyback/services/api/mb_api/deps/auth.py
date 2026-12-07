@@ -86,7 +86,9 @@ def provision_user(db: Session, p: Principal) -> User:
 
 
 def current_user(
-    request: Request, p: Annotated[Principal, Depends(principal)], db: Annotated[Session, Depends(get_db)]
+    request: Request,
+    p: Annotated[Principal, Depends(principal)],
+    db: Annotated[Session, Depends(get_db, scope="function")],
 ) -> User:
     user = provision_user(db, p)
     if user.deleted_requested_at is not None:
@@ -97,7 +99,7 @@ def current_user(
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
-DB = Annotated[Session, Depends(get_db)]
+DB = Annotated[Session, Depends(get_db, scope="function")]
 
 
 def require_role(*roles: str) -> Any:
