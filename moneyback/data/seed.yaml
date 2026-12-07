@@ -1,0 +1,103 @@
+# Seed data for local/staging. Values marked VERIFY are placeholders for structure (BLUEPRINT App. A).
+data_sources:
+  - code: CA_SCO
+    state: CA
+    kind: unclaimed_property
+    method: bulk_download
+    status: active
+    name: California State Controller's Office
+    legal_basis: "CA SCO public download page"   # VERIFY with counsel (§22)
+    legal_approved: true                          # LOCAL/STAGING ONLY: synthetic files
+    cadence_cron: "0 6 * * 1"
+  - code: NY_OSC
+    state: NY
+    kind: unclaimed_property
+    method: sftp
+    status: active
+    name: New York Office of the State Comptroller
+    legal_basis: "NY OSC owner-name file request"  # VERIFY
+    legal_approved: true
+    cadence_cron: "0 6 1 */3 *"
+  - code: TX_CPA
+    state: TX
+    kind: unclaimed_property
+    method: manual_upload
+    status: active
+    name: Texas Comptroller of Public Accounts
+    legal_basis: "TX Comptroller dataset by email request"  # VERIFY
+    legal_approved: true
+  - code: US_MISSINGMONEY
+    kind: unclaimed_property
+    method: deeplink_only
+    status: deeplink_only
+    name: MissingMoney.com (multi-state search by NAUPA)
+    deeplink_template: "https://www.missingmoney.com/"  # VERIFY whether name prefill is supported
+  - code: US_NAUPA_DIRECTORY
+    kind: unclaimed_property
+    method: deeplink_only
+    status: deeplink_only
+    name: Find each state's official unclaimed property program (NAUPA directory)
+    deeplink_template: "https://unclaimed.org/"  # VERIFY
+  - code: FED_TREASURY_BONDS
+    kind: federal
+    method: deeplink_only
+    status: deeplink_only
+    name: U.S. Treasury savings bonds (TreasuryDirect)
+    deeplink_template: "https://www.treasurydirect.gov/"  # VERIFY exact search page
+  - code: FED_IRS_REFUNDS
+    kind: federal
+    method: deeplink_only
+    status: deeplink_only
+    name: IRS refunds
+    deeplink_template: "https://www.irs.gov/refunds"  # VERIFY
+  - code: FED_HUD_FHA
+    kind: federal
+    method: deeplink_only
+    status: deeplink_only
+    name: HUD / FHA mortgage insurance refunds
+    deeplink_template: "https://www.hud.gov/"  # VERIFY exact refund lookup page
+  - code: FED_PBGC
+    kind: federal
+    method: deeplink_only
+    status: deeplink_only
+    name: PBGC unclaimed pensions
+    deeplink_template: "https://www.pbgc.gov/"  # VERIFY exact search page
+  - code: FED_DOL_WAGES
+    kind: federal
+    method: deeplink_only
+    status: deeplink_only
+    name: U.S. Department of Labor back wages
+    deeplink_template: "https://www.dol.gov/"  # VERIFY exact search page
+
+state_rules:
+  - state: CA
+    name: California
+    claim_online: true
+    claim_portal_url: "https://claimit.ca.gov"
+    typical_processing_days: 90          # VERIFY
+    documents_required: [photo_id, proof_of_address_at_time]
+    success_fee_allowed: false
+    notes: "Investigators must use a full-disclosure contract; claiming directly is free."  # VERIFY
+  - state: NY
+    name: New York
+    claim_online: true
+    claim_portal_url: "https://www.osc.ny.gov/unclaimed-funds"   # VERIFY
+    typical_processing_days: 90          # VERIFY
+    documents_required: [photo_id, proof_of_address_at_time]
+    success_fee_allowed: false
+  - state: TX
+    name: Texas
+    claim_online: true
+    claim_portal_url: "https://claimittexas.gov"   # VERIFY
+    typical_processing_days: 90          # VERIFY
+    documents_required: [photo_id, proof_of_address_at_time]
+    success_fee_allowed: false
+  - state: IL
+    name: Illinois
+    success_fee_allowed: false
+    fee_cap_pct: 10.00                    # VERIFY (finder fee cap per IL Treasurer guidance)
+    finder_registration_required: true    # VERIFY
+  - state: NC
+    name: North Carolina
+    success_fee_allowed: false
+    finder_registration_required: true    # VERIFY (annual registration; fee amount unverified)

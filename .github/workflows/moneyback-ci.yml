@@ -1,0 +1,68 @@
+name: moneyback-ci
+on:
+  push:
+    paths: ["moneyback/**"]
+  pull_request:
+    paths: ["moneyback/**"]
+defaults:
+  run:
+    working-directory: moneyback
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: mb, POSTGRES_PASSWORD: mb, POSTGRES_DB: moneyback_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U mb" --health-interval 5s
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://mb:mb@localhost:5432/moneyback_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - run: uv sync --python 3.12
+      - run: make lint-py copy-lint pii
+      - run: uv run pytest --cov --cov-report=term
+      - run: make eval-matching
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cd apps/web && pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test && pnpm build
+  e2e:
+    needs: [backend, web]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: mb, POSTGRES_PASSWORD: mb, POSTGRES_DB: moneyback_smoke }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U mb" --health-interval 5s
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - uses: pnpm/action-setup@v4
+        with: { version: 9 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: uv sync --python 3.12 && cd apps/web && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+      - run: SMOKE_DATABASE_URL=postgresql+psycopg://mb:mb@localhost:5432/moneyback_smoke ./scripts/smoke.sh
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: gitleaks/gitleaks-action@v2
+      - uses: astral-sh/setup-uv@v3
+      - run: uv sync --python 3.12 && uv run --with pip-audit pip-audit
