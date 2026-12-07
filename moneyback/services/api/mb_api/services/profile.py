@@ -7,6 +7,15 @@ from mb_api.schemas import AddressIn, EntityIn, NameIn
 
 
 def apply_name(pn: ProfileName, body: NameIn) -> None:
+    before = (pn.kind, pn.first_norm, pn.last_norm, pn.business_norm)
+    _apply_name(pn, body)
+    # Support verification (ADR-0001) attests to one exact former name. Any change to it, or to
+    # its kind, voids the attestation; otherwise a verified row could be renamed to anyone.
+    if pn.kind != "former" or (pn.kind, pn.first_norm, pn.last_norm, pn.business_norm) != before:
+        pn.former_verified = False
+
+
+def _apply_name(pn: ProfileName, body: NameIn) -> None:
     pn.kind = body.kind
     pn.first_name, pn.middle_name, pn.last_name, pn.suffix = (
         body.first_name,
@@ -25,8 +34,6 @@ def apply_name(pn: ProfileName, body: NameIn) -> None:
     pn.first_initial = (pn.first_norm or "")[:1] or None
     pn.last_phonetic = n.phonetic(pn.last_norm)
     pn.business_norm = None
-    if body.kind != "former":
-        pn.former_verified = False
 
 
 def apply_address(a: ProfileAddress, body: AddressIn) -> None:

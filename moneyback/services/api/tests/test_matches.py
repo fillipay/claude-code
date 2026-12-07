@@ -135,3 +135,57 @@ def test_idempotent_scan_replay(maya):
 def test_scan_rate_limit(maya):
     codes = [maya.post("/v1/scans", idem=True).status_code for _ in range(11)]
     assert 429 in codes
+
+
+def _ny_former_setup(make_user, former_first, former_last):
+    api = make_user()
+    setup_profile(api)
+    nid = api.post(
+        "/v1/me/profile/names", {"kind": "former", "first_name": former_first, "last_name": former_last}
+    ).json()["id"]
+    api.post(
+        "/v1/me/profile/addresses",
+        {
+            "line1": "18 Harbor Rd",
+            "city": "Albany",
+            "state": "NY",
+            "postal_code": "12207",
+            "from_year": 2005,
+            "to_year": 2012,
+        },
+    )
+    sup = make_user(role="support", mfa=True)
+    r = sup.post(f"/v1/admin/support/names/{nid}/verify-former", {"reason": "court order reviewed"})
+    assert r.status_code == 200
+    return api, nid
+
+
+def _ny_matches(api):
+    scan(api)
+    verify(api)
+    subscribe(api)
+    ny = api.get("/v1/matches?state=NY").json()["items"]
+    assert ny, "expected the NY record to match the former name"
+    return ny
+
+
+def test_verified_former_name_unlocks(make_user, records):
+    api, _ = _ny_former_setup(make_user, "Robert", "Thistlewood")
+    assert any(not m["locked"] for m in _ny_matches(api))
+
+
+def test_editing_a_verified_former_name_voids_verification(make_user, records):
+    """Review finding: a verified former name could be PATCHed into someone else's name."""
+    api, nid = _ny_former_setup(make_user, "Maya", "Oldname")
+    r = api.patch(
+        f"/v1/me/profile/names/{nid}", {"kind": "former", "first_name": "Bob", "last_name": "Thistlewood"}
+    )
+    assert r.status_code == 200 and r.json()["former_verified"] is False
+    assert all(m["locked"] and m["holder_name"] is None for m in _ny_matches(api))
+
+
+def test_verified_former_surname_does_not_unlock_other_first_names(make_user, records):
+    """Review finding: verification of 'Jane Thistlewood' must not cover an unverified 'Bob Thistlewood'."""
+    api, _ = _ny_former_setup(make_user, "Jane", "Thistlewood")
+    api.post("/v1/me/profile/names", {"kind": "former", "first_name": "Bob", "last_name": "Thistlewood"})
+    assert all(m["locked"] and m["holder_name"] is None for m in _ny_matches(api))
