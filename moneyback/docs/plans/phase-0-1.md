@@ -32,7 +32,8 @@ Built in one pass in a `moneyback/` subdirectory of this repository (see README 
 - Phase 2+ features: family plan (J5), SMS via Twilio, partner API, mobile. LLM extraction is built
   behind the `llm_extraction` flag (default off) because §10 needs it, but Phase 2 owns rollout.
 - Terraform/AWS infra (`infra/terraform` is empty) — not scheduled in any blueprint phase.
-- Admin **UI** is minimal (sources/runs/settlements review); the admin API is complete.
+- Admin **UI** is minimal and read-only (sources, ingestion runs); the admin API is complete
+  (settlement review, approvals, flags, support lookup are API-only for now).
 - Load test (50M records p95) not run here.
 - Real state file layouts: adapters are marked `# VERIFY` until checked against real headers.
 
@@ -40,3 +41,14 @@ Built in one pass in a `moneyback/` subdirectory of this repository (see README 
 - Every `# VERIFY` value (see `docs/VERIFY.md`).
 - Is a paid unlock of holder/amount detail itself a regulated finder fee in any target state?
 - Counsel wording for the free-claim disclosure (ADR-0003).
+
+## E2E smoke (`make smoke`) — status: passing (8/8 journeys)
+Boots API + real Celery worker + production web build on a throwaway DB with synthetic data and
+runs Playwright with axe (WCAG 2 A/AA, serious+critical fail the run). Bugs it found and fixed:
+- **DB commit ran after the response was sent** (FastAPI request-scoped yield dependency): clients
+  could read stale data right after a 200, and a failed commit still returned 200. Now
+  `Depends(get_db, scope="function")`; regression test `test_db_commit.py`.
+- **CORS preflights were rate-limited, and 429s had no CORS headers** (CORS was the innermost
+  middleware). Preflights are now exempt and CORS is outermost; `test_cors_ratelimit.py`.
+- Login form lost input typed before hydration; checklist ticks waited on the server (now optimistic).
+- `pii_guard` flagged the integer 1000000000 as a phone number; phone regex now follows NANP rules.
