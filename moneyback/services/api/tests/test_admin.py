@@ -170,3 +170,21 @@ def test_verify_former_name(make_user):
         == 200
     )
     assert u.get("/v1/me/profile").json()["names"][1]["former_verified"] is True
+
+
+def test_naive_deadline_is_read_in_its_timezone(make_user):
+    """Review finding: a deadline typed without an offset used to be stored as UTC."""
+    ops = make_user(role="ops", mfa=True)
+    body = dict(SETTLEMENT, slug="tz-naive-settlement", claim_deadline="2030-12-31T23:59:00")
+    s = ops.post("/v1/admin/settlements", dict(body, deadline_tz="America/Los_Angeles")).json()
+    from datetime import datetime
+
+    assert datetime.fromisoformat(s["claim_deadline"]).utcoffset() is not None
+    from datetime import UTC
+
+    utc = datetime.fromisoformat(s["claim_deadline"]).astimezone(UTC)
+    assert utc.isoformat().startswith("2031-01-01T07:59")  # 23:59 Pacific
+    bad = dict(body, slug="tz-bad-settlement", deadline_tz="Mars/Olympus")
+    assert ops.post("/v1/admin/settlements", bad).status_code == 422
+    no_tz = dict(body, slug="tz-none-settlement", deadline_tz=None)
+    assert ops.post("/v1/admin/settlements", no_tz).status_code == 422

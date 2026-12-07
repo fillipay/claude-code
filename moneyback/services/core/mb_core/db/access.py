@@ -23,8 +23,9 @@ def _same_person_name(row_first: str, row_last: str, first: str, last: str) -> b
     return row_first == first or first in nickname_equivalents(row_first)
 
 
-def access_for(db: Session, u: User, m: Match, *, for_claim: bool = False) -> access.AccessDecision:
-    """for_claim: a match marked "claimed" (the user reported this claim paid) is still theirs to view."""
+def access_for(db: Session, u: User, m: Match) -> access.AccessDecision:
+    """A "claimed" match (the user reported their claim paid) is only reachable through an
+    unlocked claim, so it stays viewable like an active one."""
     ev = m.evidence or {}
     kind = str(ev.get("name_variant", "legal"))
     first, last = str(ev.get("variant_first", "")), str(ev.get("variant_last", ""))
@@ -46,6 +47,6 @@ def access_for(db: Session, u: User, m: Match, *, for_claim: bool = False) -> ac
             last,
             former_verified,
             m.unlocked_at is not None,
-            "active" if for_claim and m.status == "claimed" else m.status,
+            "active" if m.status == "claimed" else m.status,
         ),
     )

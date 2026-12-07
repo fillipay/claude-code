@@ -117,5 +117,10 @@ def fetch_verified_name(settings: Settings, session_id: str) -> str | None:
 
 def fake_event(type_: str, obj: dict[str, Any]) -> bytes:
     return json.dumps(
-        {"id": f"evt_fake_{uuid.uuid4().hex[:16]}", "type": type_, "data": {"object": obj}}
+        {
+            "id": f"evt_fake_{uuid.uuid4().hex[:16]}",
+            "created": int(time.time()),
+            "type": type_,
+            "data": {"object": obj},
+        }
     ).encode()

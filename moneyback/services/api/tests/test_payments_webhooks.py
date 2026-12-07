@@ -143,3 +143,33 @@ def test_export_and_delete(make_user, client):
 
         assert s.get(User, uuid.UUID(api.user_id)) is None
         assert s.get(DataExport, uuid.UUID(r.json()["id"])) is None
+
+
+def test_stale_subscription_event_cannot_restore_plus(client, make_user):
+    """Review finding: an older 'updated' retried after 'deleted' used to restore Plus."""
+    api = make_user()
+    now = int(time.time())
+    checkout = {
+        "id": "evt_co_order",
+        "created": now - 100,
+        "type": "checkout.session.completed",
+        "data": {
+            "object": {"client_reference_id": api.user_id, "customer": "cus_o", "subscription": "sub_o"}
+        },
+    }
+    _post_stripe(client, checkout)
+    deleted = {
+        "id": "evt_del_order",
+        "created": now,
+        "type": "customer.subscription.deleted",
+        "data": {"object": {"id": "sub_o", "status": "canceled"}},
+    }
+    assert _post_stripe(client, deleted).json()["result"] == "processed"
+    late = {
+        "id": "evt_upd_late",
+        "created": now - 50,
+        "type": "customer.subscription.updated",
+        "data": {"object": {"id": "sub_o", "status": "active"}},
+    }
+    assert _post_stripe(client, late).json()["result"] == "stale"
+    assert api.get("/v1/me").json()["plan"] == "free"

@@ -59,6 +59,15 @@ def handle_event(db: Session, settings: Settings, event: dict[str, Any]) -> str:
         sub = db.scalars(select(Subscription).where(Subscription.stripe_subscription_id == obj["id"])).first()
         if sub is None:
             return "ignored"
+        # Stripe does not guarantee delivery order: never let an older event overwrite a newer
+        # one, and a deleted subscription stays canceled (Stripe never revives it).
+        created = event.get("created")
+        if isinstance(created, int) and sub.last_event_created and created < sub.last_event_created:
+            return "stale"
+        if sub.status == "canceled" and not t.endswith(".deleted"):
+            return "stale"
+        if isinstance(created, int):
+            sub.last_event_created = created
         sub.status = "canceled" if t.endswith(".deleted") else str(obj.get("status", sub.status))
         if obj.get("current_period_end"):
             sub.current_period_end = datetime.fromtimestamp(int(obj["current_period_end"]), UTC)

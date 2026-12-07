@@ -44,7 +44,7 @@ _LOCKED_MATCH_FIELDS = ("record_id", "source_property_id", "evidence")
 def _export_match(s: Any, user: User, m: Match) -> dict[str, Any]:
     """Same redaction as the API (§14.3): an export must not reveal what the match view hides."""
     row = _row(m)
-    if access_for(s, user, m, for_claim=True).unlocked:
+    if access_for(s, user, m).unlocked:
         return row
     row = {k: v for k, v in row.items() if k not in _LOCKED_MATCH_FIELDS}
     row["evidence"] = {k: v for k, v in (m.evidence or {}).items() if k in ("explain", "name_variant")}
@@ -99,8 +99,10 @@ def build_export(export_id: uuid.UUID) -> str:
         ex = s.get(DataExport, export_id)
         if ex is None:
             raise LookupError("export not found")
-        user = s.get(User, ex.user_id)
-        assert user is not None
+        user = s.get(User, ex.user_id, with_for_update=True)  # see purge_user
+        if user is None or user.deleted_requested_at is not None:
+            ex.status = "failed"
+            return ""
         body = json.dumps(export_payload(s, user), default=str, indent=2).encode()
         key = f"exports/{ex.user_id}/{export_id}.json"
         get_storage().put(settings.s3_bucket_exports, key, body)
@@ -149,7 +151,9 @@ def purge_user(user_id: uuid.UUID) -> None:
     settings = get_settings()
     storage = get_storage()
     with session_scope() as s:
-        user = s.get(User, user_id)
+        # Row lock: serializes with build_export, so an export finishing mid-purge is either seen
+        # (and its file deleted here) or finds the user gone and writes nothing.
+        user = s.get(User, user_id, with_for_update=True)
         if user is None:
             return
         ref = keyed_hash(settings.hmac_key, str(user_id))

@@ -381,6 +381,7 @@ class Subscription(Base):
     plan: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text)
     current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_event_created: Mapped[int | None] = mapped_column(BigInteger)  # Stripe event.created
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

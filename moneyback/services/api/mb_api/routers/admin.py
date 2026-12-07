@@ -8,6 +8,7 @@ import uuid
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, File, Query, UploadFile
 from mb_core import eligibility
@@ -24,7 +25,7 @@ from mb_core.db.models import (
     StateRule,
     User,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select, text
 
 from mb_api.deps.auth import DB, require_role
@@ -197,6 +198,20 @@ class SettlementIn(BaseModel):
     geography: list[str] = ["US"]
     criteria: dict[str, Any] = {"logic": "all", "criteria": []}
     source_text: str | None = None
+
+    @model_validator(mode="after")
+    def _deadline_in_its_timezone(self) -> SettlementIn:
+        """A deadline typed without an offset means wall-clock time in deadline_tz, not UTC."""
+        if self.deadline_tz is not None:
+            try:
+                tz = ZoneInfo(self.deadline_tz)
+            except (ZoneInfoNotFoundError, ValueError) as e:
+                raise ValueError(f"unknown timezone {self.deadline_tz!r}") from e
+        if self.claim_deadline is not None and self.claim_deadline.tzinfo is None:
+            if self.deadline_tz is None:
+                raise ValueError("claim_deadline without an offset needs deadline_tz")
+            self.claim_deadline = self.claim_deadline.replace(tzinfo=tz)
+        return self
 
 
 class AdminSettlementOut(SettlementIn):

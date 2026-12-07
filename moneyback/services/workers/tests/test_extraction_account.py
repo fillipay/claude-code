@@ -110,3 +110,25 @@ def test_extract_fails_to_draft_failed_and_service_flow():
         assert st.claim_deadline is not None and st.third_party_policy == "user_must_file"
         assert s.query(LlmCall).filter(LlmCall.settlement_id == sid).count() >= 3
         s.get(FeatureFlag, "llm_extraction").enabled = False
+
+
+def test_export_is_not_built_for_an_account_being_deleted(make_user):
+    """Review finding: an export racing a purge could leave a PII file behind."""
+    import uuid
+
+    from mb_core.db.models import DataExport, User
+    from mb_core.db.session import session_scope
+    from mb_workers.account import build_export
+    from sqlalchemy import func
+
+    api = make_user()
+    with session_scope() as s:
+        ex = DataExport(user_id=uuid.UUID(api.user_id), status="queued")
+        s.add(ex)
+        s.flush()
+        export_id = ex.id
+        s.get(User, uuid.UUID(api.user_id)).deleted_requested_at = func.now()
+    assert build_export(export_id) == ""
+    with session_scope() as s:
+        ex = s.get(DataExport, export_id)
+        assert ex.status == "failed" and ex.storage_key is None

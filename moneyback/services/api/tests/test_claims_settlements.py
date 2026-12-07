@@ -33,7 +33,10 @@ def test_property_claim_flow(unlocked):
     c = api.post(f"/v1/claims/{c['id']}/transition", {"to_status": "paid", "amount_paid_cents": 48250}).json()
     assert c["status"] == "paid" and [e["to_status"] for e in c["events"]][-1] == "paid"
     assert api.get(f"/v1/matches/{mid}").json()["status"] == "claimed"
-    assert api.c.get("/v1/metrics/public").json()["user_reported_recovered_cents"] >= 48250
+    listed = api.get(f"/v1/matches/{mid}").json()["amount_cents"]  # claimed matches stay viewable
+    assert listed and api.c.get("/v1/metrics/public").json()["user_reported_recovered_cents"] >= min(
+        48250, listed
+    )
     # same match → same claim (no duplicates)
     again = api.post("/v1/claims", {"kind": "property", "match_id": mid}, idem=True).json()
     assert again["id"] == c["id"]
@@ -184,3 +187,26 @@ def test_export_redacts_locked_matches(make_user, records):
         data = export_payload(s, s.get(User, uuid.UUID(api.user_id)))
     likely = [m for m in data["matches"] if m["tier"] == "likely"]
     assert likely and all(m.get("source_property_id") for m in likely)
+
+
+def test_public_recovered_metric_is_capped_and_ignores_settlements(unlocked, make_user, client):
+    """Review finding: any user could add $10M per settlement claim to the public metric."""
+    api, mid = unlocked
+
+    def recovered():
+        return client.get("/v1/metrics/public").json().get("user_reported_recovered_cents", 0)
+
+    before = recovered()
+    c = api.post("/v1/claims", {"kind": "property", "match_id": mid}, idem=True).json()
+    listed = [m for m in api.get("/v1/matches?tier=likely").json()["items"] if m["id"] == mid][0][
+        "amount_cents"
+    ]
+    api.post(f"/v1/claims/{c['id']}/transition", {"to_status": "submitted_by_user"})
+    api.post(f"/v1/claims/{c['id']}/transition", {"to_status": "paid", "amount_paid_cents": 1_000_000_000})
+    assert recovered() - before == listed  # capped at the state's listed amount
+
+    slug = api.get("/v1/settlements").json()["items"][0]["slug"]
+    s = api.post("/v1/claims", {"kind": "settlement", "settlement_slug": slug}, idem=True).json()
+    api.post(f"/v1/claims/{s['id']}/transition", {"to_status": "submitted_by_user"})
+    api.post(f"/v1/claims/{s['id']}/transition", {"to_status": "paid", "amount_paid_cents": 1_000_000_000})
+    assert recovered() - before == listed

@@ -8,7 +8,7 @@ from mb_core.config import get_settings
 from mb_core.copy_rules import free_claim_disclosure
 from mb_core.crypto import keyed_hash
 from mb_core.db.access import access_for
-from mb_core.db.models import Claim, Match, MetricPublic, Settlement, StateRule, User
+from mb_core.db.models import Claim, Match, Settlement, StateRule, User
 from mb_core.storage import get_storage
 from mb_workers.tasks import transition_claim
 from sqlalchemy import select, text
@@ -58,7 +58,7 @@ def _out(db: DB, user: User, c: Claim) -> ClaimOut:
         )
         # Same redaction policy as the match itself (§14.3): a lapsed plan, a gone record or a
         # non-verified name must not leak record details through the claim view.
-        unlocked = m is not None and access_for(db, user, m, for_claim=True).unlocked
+        unlocked = m is not None and access_for(db, user, m).unlocked
         title = f"Unclaimed property in {c.state}"
         url = (rec.record_url if unlocked and rec and rec.record_url else None) or (
             rule.claim_portal_url if rule else None
@@ -123,6 +123,22 @@ def list_claims(
     rows = list(db.scalars(q.order_by(Claim.created_at.desc()).limit(limit + 1)))
     nxt = rows[limit - 1].created_at.isoformat() if len(rows) > limit else None
     return Page(items=[_out(db, user, c) for c in rows[:limit]], next_cursor=nxt)
+
+
+def _count_recovered(db: DB, c: Claim, paid_cents: int | None) -> None:
+    """Public "recovered" metric (R15) counts only what the state record can vouch for: property
+    claims, capped at the listed amount. Settlement payouts are unverifiable, so they are tracked
+    on the claim but not published. Atomic upsert, so concurrent payments cannot lose updates."""
+    if not paid_cents or c.kind != "property" or not c.amount_expected_cents:
+        return
+    db.execute(
+        text(
+            "INSERT INTO metrics_public (key, value, as_of) VALUES (:k, :v, CURRENT_DATE) "
+            "ON CONFLICT (key) DO UPDATE SET value = metrics_public.value + EXCLUDED.value, "
+            "as_of = CURRENT_DATE"
+        ),
+        {"k": "user_reported_recovered_cents", "v": min(paid_cents, c.amount_expected_cents)},
+    )
 
 
 @router.post("/claims", response_model=ClaimOut, status_code=201)
@@ -231,19 +247,7 @@ def transition(claim_id: uuid.UUID, body: TransitionIn, user: CurrentUser, db: D
             m = db.get(Match, c.match_id)
             if m:
                 m.status = "claimed"
-        if body.amount_paid_cents:
-            mp = db.get(MetricPublic, "user_reported_recovered_cents")
-            if mp is None:
-                db.add(
-                    MetricPublic(
-                        key="user_reported_recovered_cents",
-                        value=body.amount_paid_cents,
-                        as_of=datetime.now(UTC).date(),
-                    )
-                )
-            else:
-                mp.value += body.amount_paid_cents
-                mp.as_of = datetime.now(UTC).date()
+        _count_recovered(db, c, body.amount_paid_cents)
     audit(db, user.id, user.role, "claim.transition", "claim", str(c.id), {"to": body.to_status})
     db.flush()
     db.refresh(c)
