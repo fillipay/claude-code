@@ -40,6 +40,7 @@ jobs:
   e2e:
     needs: [backend, web]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
@@ -58,6 +59,12 @@ jobs:
         with: { node-version: 22 }
       - run: uv sync --python 3.12 && cd apps/web && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
       - run: SMOKE_DATABASE_URL=postgresql+psycopg://mb:mb@localhost:5432/moneyback_smoke ./scripts/smoke.sh
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: moneyback/apps/web/test-results/
+          if-no-files-found: ignore
   security:
     runs-on: ubuntu-latest
     steps:

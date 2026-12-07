@@ -14,7 +14,7 @@ describe("address years (review: blank years blocked onboarding)", () => {
     expect(addressSchema.parse({ city: "Oakland", state: "CA", from_year: "2014", to_year: "2017" }).from_year).toBe(2014);
     const bad = addressSchema.safeParse({ city: "Oakland", state: "CA", from_year: "abc" });
     expect(bad.success).toBe(false);
-    if (!bad.success) expect(bad.error.issues[0].message).toBe("Use a 4-digit year");
+    if (!bad.success) expect(bad.error.issues[0]?.message).toBe("Use a 4-digit year");
     expect(addressSchema.safeParse({ city: "Oakland", state: "CA", from_year: "2017", to_year: "2014" }).success).toBe(false);
   });
 });

@@ -54,6 +54,11 @@ test("J1: sign up, build a profile, scan, and see matches with the disclosure", 
   await page.getByLabel("To year").fill("2017");
   await page.getByRole("button", { name: "Add address" }).click();
   await expect(page.getByTestId("address-list")).toContainText("Oakland");
+  // Review fix: an address with blank years (and no street) must be accepted.
+  await page.getByLabel("City").fill("Austin");
+  await page.getByLabel("State (2 letters)").fill("TX");
+  await page.getByRole("button", { name: "Add address" }).click();
+  await expect(page.getByTestId("address-list")).toContainText("Austin");
   await page.getByRole("button", { name: "Continue" }).click();
 
   await page.getByLabel("Name").fill("Example Savings Bank");
@@ -129,6 +134,10 @@ test("J3: start a claim, work the checklist, and record that I submitted it myse
   await expect(page.getByTestId("claim-status")).toContainText("You submitted it");
   await expect(page.getByText(/You submitted it \(you\)/)).toBeVisible();
 
+  // Review fix: amounts are parsed exactly; junk is explained, not silently ignored.
+  await page.getByLabel("Amount received ($)").fill("1.005");
+  await expect(page.getByText("Enter an amount like 120 or 120.50")).toBeVisible();
+  await expect(page.getByRole("button", { name: "I got paid" })).toBeDisabled();
   await page.getByLabel("Amount received ($)").fill("120.00");
   await page.getByRole("button", { name: "I got paid" }).click();
   await expect(page.getByTestId("claim-status")).toContainText("Paid");
@@ -194,7 +203,34 @@ test("J6: request a data export, then delete the account", async ({ page }) => {
   await expect(page.getByLabel("First name")).toHaveValue("");
 });
 
+test("sign-in ignores off-site next= targets", async ({ page }) => {
+  await page.goto("/login?next=" + encodeURIComponent("//evil.example/steal"));
+  await page.getByLabel("Email").fill(`redirect-${Date.now()}@example.com`);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/^http:\/\/localhost:\d+\/onboarding/);
+});
+
+test("signing out clears data before the next person signs in", async ({ page }) => {
+  const first = `shared-a-${Date.now()}@example.com`;
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(first);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("First name").fill("Maya");
+  await page.getByLabel("Last name").fill("Quillfeather");
+  await page.getByLabel(/I agree to the Terms/).check();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Other names you have used" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("link", { name: "Sign in" }).click(); // client-side navigation, same JS heap
+  await page.getByLabel("Email").fill(`shared-b-${Date.now()}@example.com`);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/onboarding/);
+  await expect(page.getByLabel("First name")).toHaveValue("");
+  await expect(page.getByLabel(/I agree to the Terms/)).toBeVisible();
+});
+
 test("unauthenticated users are sent to sign in", async ({ page }) => {
-  await page.goto("/matches");
-  await expect(page).toHaveURL(/\/login\?next=%2Fmatches/);
+  await page.goto("/settings/billing?status=success");
+  await expect(page).toHaveURL(/\/login\?next=%2Fsettings%2Fbilling%3Fstatus%3Dsuccess/);
 });
