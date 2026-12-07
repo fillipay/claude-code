@@ -42,7 +42,7 @@ Built in one pass in a `moneyback/` subdirectory of this repository (see README 
 - Is a paid unlock of holder/amount detail itself a regulated finder fee in any target state?
 - Counsel wording for the free-claim disclosure (ADR-0003).
 
-## E2E smoke (`make smoke`) — status: passing (8/8 journeys)
+## E2E smoke (`make smoke`) — status: passing (10/10 journeys)
 Boots API + real Celery worker + production web build on a throwaway DB with synthetic data and
 runs Playwright with axe (WCAG 2 A/AA, serious+critical fail the run). Bugs it found and fixed:
 - **DB commit ran after the response was sent** (FastAPI request-scoped yield dependency): clients
@@ -52,3 +52,23 @@ runs Playwright with axe (WCAG 2 A/AA, serious+critical fail the run). Bugs it f
   middleware). Preflights are now exempt and CORS is outermost; `test_cors_ratelimit.py`.
 - Login form lost input typed before hydration; checklist ticks waited on the server (now optimistic).
 - `pii_guard` flagged the integer 1000000000 as a phone number; phone regex now follows NANP rules.
+
+## Review pass (backend + web) — all findings fixed with regression tests
+Security/correctness: former-name verification survived edits and matched on surname only;
+claim details and data exports bypassed match redaction; a pre-deletion session could re-create
+a deleted account (now `account_tombstones`, migration 0002); idempotency keyed on the raw token,
+replayed after deletion and had no in-flight lock; forged tokens bypassed the anonymous rate
+limit; any user could inflate the public "recovered" metric; naive admin deadlines were stored
+as UTC; stale Stripe events could restore Plus (migration 0003); an export racing a purge could
+leave a file behind. Web: blank address years blocked onboarding; open redirect via `next=`;
+cached data survived sign-out; 422 details were dropped; float rounding on paid amounts;
+double submits; lost notification toggles; no 401 handling. Harness: stale-port false passes,
+orphaned processes, stale-build API URL, `assert`-based drop guard.
+
+Open questions added:
+- The tombstone keeps an HMAC of the auth subject and the free-claim flag after deletion
+  (fraud prevention). Confirm with counsel and disclose in the privacy policy.
+- Starting a claim keeps that record unlocked after a plan lapses (so users aren't cut off
+  mid-claim). A one-month Plus user could start claims on every match; acceptable?
+- In production a new Clerk account gets a new subject, so delete + re-signup with the same
+  email still resets the free claim. Hashing the email into the tombstone would close it.
