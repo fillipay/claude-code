@@ -1,0 +1,86 @@
+from __future__ import annotations
+
+import logging
+import time
+import uuid
+from collections.abc import Awaitable, Callable
+
+from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from mb_core.config import get_settings
+from mb_core.crypto import keyed_hash
+from mb_core.logging import configure_logging, log
+
+from mb_api import errors
+from mb_api.deps.idempotency import idempotency
+from mb_api.deps.ratelimit import hit
+from mb_api.routers import admin, claims, dev, matches, me, payments, public, scans, settlements, webhooks
+
+logger = logging.getLogger("mb_api")
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    configure_logging()
+    app = FastAPI(
+        title="MoneyBack API", version="1.0.0", docs_url="/docs" if settings.env != "production" else None
+    )
+    errors.install(app)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "cf-turnstile-response"],
+    )
+
+    app.middleware("http")(idempotency)
+
+    @app.middleware("http")
+    async def observe(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        rid = uuid.uuid4().hex[:16]
+        start = time.perf_counter()
+        if request.url.path.startswith("/v1") and settings.env != "test":
+            auth = request.headers.get("authorization")
+            bucket = (
+                keyed_hash(settings.hmac_key, auth)[:24]
+                if auth
+                else (request.client.host if request.client else "x")
+            )
+            try:
+                hit(f"{'u' if auth else 'ip'}:{bucket}", 300 if auth else 60, 60)
+            except errors.Problem as e:
+                return Response(
+                    f'{{"title":"{e.title}","status":429}}',
+                    status_code=429,
+                    media_type=errors.PROBLEM,
+                    headers={"Retry-After": "60"},
+                )
+        response = await call_next(request)
+        response.headers["X-Request-Id"] = rid
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Cache-Control"] = response.headers.get("Cache-Control", "no-store")
+        if settings.env in ("staging", "production"):
+            response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains; preload"
+        # Never log bodies, query strings or user identifiers (§16.2 P3).
+        route = request.scope.get("route")
+        log(
+            logger,
+            "request",
+            route=getattr(route, "path", "unmatched"),
+            method=request.method,
+            status_code=response.status_code,
+            duration_ms=round((time.perf_counter() - start) * 1000, 1),
+            request_id=rid,
+        )
+        return response
+
+    for r in (public, me, scans, matches, settlements, claims, payments, admin, webhooks):
+        app.include_router(r.router)
+    if settings.auth_mode == "dev" and settings.env in ("local", "test"):
+        app.include_router(dev.router)
+    return app
+
+
+app = create_app()
